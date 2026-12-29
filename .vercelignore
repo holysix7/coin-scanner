@@ -1,0 +1,6 @@
+.env
+.git
+export
+README.md
+script/test_*.py
+__pycache__

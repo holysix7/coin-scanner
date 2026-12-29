@@ -4,3 +4,4 @@ export/potensi/spot.json
 export/trade/futures.json
 export/trade/spot.json
 .env
+.vercel

@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import threading
@@ -19,6 +20,9 @@ class QuietHandler(server.Handler):
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
+        password = mock.patch.object(server, "PASSWORD", "")  # jangan ikut .env asli
+        password.start()
+        self.addCleanup(password.stop)
         for name in ("TRADE_DIR", "POTENSI_DIR"):
             folder = tempfile.TemporaryDirectory()
             self.addCleanup(folder.cleanup)
@@ -72,6 +76,36 @@ class ServerTest(unittest.TestCase):
                 urllib.request.urlopen(request, timeout=5)
             caught.exception.close()
             self.assertEqual(caught.exception.code, status)
+
+    def test_password(self):
+        with mock.patch.object(server, "PASSWORD", "rahasia"):
+            for auth, status in ((None, 401), ("Basic " + base64.b64encode(b"x:salah").decode(), 401),
+                                 ("Basic @@@", 401), ("Basic " + base64.b64encode(b"x:rahasia").decode(), 200)):
+                request = urllib.request.Request(f"http://127.0.0.1:{self.http.server_port}/",
+                                                 headers={"Authorization": auth} if auth else {})
+                try:
+                    with urllib.request.urlopen(request, timeout=5) as res:
+                        code = res.status
+                except urllib.error.HTTPError as e:
+                    e.close()
+                    code = e.code
+                self.assertEqual(code, status, auth)
+
+    def test_hosted(self):
+        with mock.patch.object(server, "HOSTED", True):
+            self.assertEqual(self.call("GET", "/")[0], 503)  # wajib password
+            self.assertEqual(server.original_target("/api/index?__path=/trade/spot&top=5"), "/trade/spot?top=5")
+            self.assertEqual(server.original_target("/trade/spot?top=5"), "/trade/spot?top=5")
+            self.assertFalse(server.handle("GET", "/api")["persistent"])
+
+    def test_potensi_from_body(self):
+        data = {"market": "spot", "interval": "1d", "scanned": 1, "scanned_at": "2026-12-29T11:00:00+0700",
+                "coins": [coin()]}
+        self.assertEqual(server.handle("POST", "/potensi/spot", json.dumps(data).encode())["coins"][0]["symbol"], "AUSDT")
+        for bad in (b"[]", b"{", b'{"market": "spot"}', json.dumps({**data, "market": "futures"}).encode()):
+            with self.assertRaises(server.HttpError) as caught:
+                server.handle("POST", "/potensi/spot", bad)
+            self.assertEqual(caught.exception.status, 400)
 
     def test_busy_and_upstream_error(self):
         with server.LOCKS["spot"]:

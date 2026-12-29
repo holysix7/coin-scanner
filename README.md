@@ -59,6 +59,37 @@ cp .env.example .env
 Isi `.env` jadi nilai bawaan semua command, server, dan UI. Penjelasan tiap baris ada di `.env.example`.
 Opsi di command dan environment variable tetap menang atas `.env`. Restart server setelah mengubahnya.
 
+## Deploy ke Vercel
+
+Yang berbeda dari versi di komputer sendiri:
+
+- File di Vercel tidak bertahan, jadi hasil scan terakhir disimpan di browser masing-masing perangkat.
+  `GET /trade/...` dan `GET /potensi/...` tidak bisa diandalkan di sana.
+- Situsnya bisa dibuka siapa saja, jadi wajib pakai password. Tanpa `APP_PASSWORD`, server menolak jalan.
+- `--watch` dan `PORT` tidak dipakai, dan `EXPORT_DIR` diabaikan.
+
+Langkahnya:
+
+1. Commit dan push project ini ke GitHub. File `.env` memang tidak ikut.
+2. Buka <https://vercel.com/new>, login dengan GitHub, lalu import repo `coin-scanner`.
+3. Di halaman konfigurasi, pilih Framework Preset **Other**. Build Command dan Output Directory biarkan bawaannya.
+4. Buka **Environment Variables**, tambahkan `APP_PASSWORD` dengan password yang panjang dan acak.
+   Variabel lain dari `.env.example` cuma perlu ditambahkan kalau nilainya mau diubah.
+5. Klik **Deploy**, lalu buka alamat yang diberikan. Browser akan minta login: username bebas, password dari langkah 4.
+6. Klik tombol scan di Spot dan Futures untuk memastikan Binance bisa diakses dari sana.
+
+Setelah itu, setiap push ke branch `main` otomatis di-deploy. Kalau mengubah Environment Variables,
+buka **Deployments** lalu pilih **Redeploy** supaya nilainya dipakai.
+
+Kalau ada masalah:
+
+| Gejala | Yang dicek |
+|---|---|
+| "isi APP_PASSWORD di Environment Variables" | Tambahkan variabelnya, lalu redeploy |
+| "Binance HTTP 451" atau 403 | Binance menolak lokasi servernya. `vercel.json` memakai Singapura (`sin1`); coba region lain di `regions`. Khusus spot, bisa juga isi `BINANCE_SPOT_URL=https://data-api.binance.vision/api/v3` |
+| "kena rate limit Binance" | Alamat IP Vercel dipakai bersama. Tunggu beberapa menit atau kecilkan `SCAN_UNIVERSE` |
+| Scan berhenti karena timeout | Batasnya 60 detik. Naikkan `maxDuration` di `vercel.json` atau kecilkan `SCAN_UNIVERSE` |
+
 ## Endpoint HTTP
 
 ```sh
@@ -78,7 +109,8 @@ curl 'http://127.0.0.1:8000/potensi/spot'
 
 Parameter ditulis di query string dan sama dengan opsi command-nya: `interval`, `top`, `universe`,
 `min-volume`, `min-score`, `bias`, `quote` untuk `/trade`; `sl-atr` dan `rr` untuk `/potensi`.
-Error dikembalikan sebagai `{"error": "..."}`. Tidak ada login, jadi server cuma bisa diakses dari komputer ini.
+Error dikembalikan sebagai `{"error": "..."}`. Server cuma bisa diakses dari komputer ini.
+Kalau `APP_PASSWORD` diisi, tambahkan `-u x:PASSWORD` di `curl`.
 
 ## Arti kolom
 

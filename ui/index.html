@@ -2,9 +2,9 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Coin Scanner</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232a47b8'/%3E%3Cpath d='M8 4v16M16 4v16' stroke='white' stroke-width='1.5'/%3E%3Crect x='5.5' y='8' width='5' height='7' rx='1' fill='%23e4778a'/%3E%3Crect x='13.5' y='7' width='5' height='9' rx='1' fill='%2345b698'/%3E%3C/svg%3E">
 <style>
 :root {
   color-scheme: light dark;
@@ -23,6 +23,8 @@
 html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--paper); color: var(--ink);
   font: 16px/1.5 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
+.with-icon { display: inline-flex; align-items: center; gap: .45em; }
 .page { max-width: 1240px; margin: 0 auto; padding: 24px 28px 64px; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
@@ -31,14 +33,17 @@ button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .65; }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
-.brand { font-weight: 600; margin: 0; font-size: 1rem; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; font-size: 1rem; }
 .market { display: flex; gap: 4px; padding: 4px; background: var(--line); border-radius: 10px; }
-.market a { padding: 5px 18px; border-radius: 7px; color: var(--ink); text-decoration: none; }
+.market a { display: flex; align-items: center; gap: 7px; padding: 5px 16px; border-radius: 7px; color: var(--ink); text-decoration: none; }
 .market a[aria-current] { background: var(--sheet); font-weight: 600; }
-.run { margin-left: auto; padding: 9px 20px; border: 0; border-radius: 10px; background: var(--act); color: var(--on-act); font-weight: 600; }
+.run { display: flex; align-items: center; justify-content: center; gap: 9px; margin-left: auto; padding: 9px 20px; border: 0; border-radius: 10px; background: var(--act); color: var(--on-act); font-weight: 600; }
 
 .views { display: flex; gap: 28px; margin-top: 28px; border-bottom: 1px solid var(--line); }
-.views a { padding: 8px 0; color: var(--soft); text-decoration: none; font-size: 1.125rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.run.busy .icon { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .run.busy .icon { animation: none; } }
+.views a { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--soft); text-decoration: none; font-size: 1.125rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .views a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--act); }
 
 .notice { margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--warn); color: var(--on-warn); }
@@ -48,7 +53,10 @@ h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; margin: 28px 0 0; t
 .lead { margin: 6px 0 0; max-width: 68ch; color: var(--soft); }
 
 details { margin-top: 14px; }
-summary { cursor: pointer; color: var(--act); width: fit-content; }
+summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--act); width: fit-content; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary .turn { transition: transform .15s; }
+details[open] > summary .turn { transform: rotate(180deg); }
 .settings { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; padding: 14px 0 4px; }
 .field { display: grid; gap: 4px; font-size: .9rem; color: var(--soft); }
 .field input, .field select { height: 40px; padding: 0 10px; border: 1px solid var(--soft); border-radius: 8px; background: var(--sheet); color: var(--ink); font-size: 1rem; }
@@ -67,9 +75,10 @@ summary { cursor: pointer; color: var(--act); width: fit-content; }
 .rail .entry { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); }
 .prices { position: relative; display: grid; margin: 8px 0 0; }
 .prices div:last-child { text-align: right; }
-.prices dt { font-size: .85rem; color: var(--soft); }
+.prices dt { white-space: nowrap; font-size: .85rem; color: var(--soft); }
 .prices dd { margin: 0; font-weight: 600; }
 .prices span { display: block; font-weight: 400; font-size: .9rem; }
+.notes li { display: flex; align-items: center; gap: 8px; }
 .notes { margin: 0; padding: 0; list-style: none; font-size: .95rem; color: var(--soft); }
 
 .empty { margin-top: 28px; padding: 28px 0; border-top: 1px solid var(--line); max-width: 68ch; }
@@ -84,29 +93,77 @@ th button { border: 0; background: none; padding: 4px 0; font-weight: inherit; c
 th[aria-sort] button { color: var(--ink); font-weight: 600; }
 .text { text-align: left; }
 tbody th { font-weight: 600; }
+
+/* Daftar Trade di layar kecil: ketuk coin untuk melihat rinciannya. */
+.cards { margin-top: 12px; border-top: 1px solid var(--line); }
+.cards details { margin: 0; border-bottom: 1px solid var(--line); }
+.cards summary { width: 100%; min-height: 60px; padding: 8px 0; color: var(--ink); gap: 10px; }
+.cards summary > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cards strong, .cards small { display: block; }
+.cards strong { font-weight: 600; }
+.cards small { color: var(--soft); font-size: .85rem; }
+.cards .amount { text-align: right; }
+.cards summary .turn { color: var(--soft); }
+.cards dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin: 0; padding: 4px 0 18px; }
+.cards dt { color: var(--soft); font-size: .85rem; }
+.cards dd { margin: 0; }
+.cards .full { grid-column: 1 / -1; }
 .skeleton { height: 44px; margin-top: 12px; border-radius: 6px; background: var(--line); opacity: .6; }
 
 @media (max-width: 1100px) { .wide { display: none; } .ladder { grid-template-columns: 130px minmax(0, 1fr); } .notes { grid-column: 2; } }
 @media (max-width: 700px) {
-  .page { padding: 16px 16px 48px; } .mid { display: none; }
-  .run { margin-left: 0; width: 100%; } .ladder { grid-template-columns: minmax(0, 1fr); } .notes { grid-column: 1; }
-  h1 { font-size: 1.4rem; } th, td { padding: 9px 5px; }
+  .page { padding: 12px max(16px, env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .top { justify-content: space-between; gap: 8px; } .market a { min-height: 44px; padding: 5px 12px; }
+  /* Tombol scan di bawah supaya terjangkau jempol. */
+  .run { position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); min-height: 52px; margin: 0; box-shadow: 0 0 0 16px var(--paper); }
+  .run:disabled { opacity: 1; }
+  .views { margin-top: 12px; gap: 0; } .views a { flex: 1; justify-content: center; min-height: 48px; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { min-width: 0; align-content: end; } .field input, .field select, .field input[type=number] { width: 100%; height: 46px; }
+  .settings .plain, #settings .field:first-child { grid-column: 1 / -1; } .plain { height: 46px; }
+  summary { min-height: 44px; }
+  .settings .sort { grid-column: 1 / -1; } .empty { margin-top: 16px; } .ladder { grid-template-columns: minmax(0, 1fr); } .notes { grid-column: 1; }
+  h1 { font-size: 1.4rem; margin-top: 16px; }
 }
 </style>
 </head>
 <body>
+<svg hidden>
+<symbol id="i-mark" viewBox="0 0 24 24"><path d="M7 3v4M7 15v6M17 3v5M17 17v4"/><rect x="4" y="7" width="6" height="8" rx="1"/><rect x="14" y="8" width="6" height="9" rx="1" fill="currentColor"/></symbol>
+<symbol id="i-spot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7l5 5-5 5-5-5z"/></symbol>
+<symbol id="i-futures" viewBox="0 0 24 24"><path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4"/></symbol>
+<symbol id="i-potensi" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+<symbol id="i-trade" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14.5 4l2.5-3M21 20v-6h-6"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4L2.5 20h19zM12 10v4M12 17h.01"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+<symbol id="i-entry" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M4 12h10M10 8l4 4-4 4"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V4M19 20V10"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></symbol>
+<symbol id="i-funding" viewBox="0 0 24 24"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></symbol>
+<symbol id="i-naik" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
+<symbol id="i-turun" viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></symbol>
+<symbol id="i-netral" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-yes" viewBox="0 0 24 24"><path d="M5 12.5l5 5 9-11"/></symbol>
+<symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+</svg>
 <div class="page">
   <header class="top">
-    <p class="brand">Coin Scanner</p>
+    <p class="brand"><svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg>Coin Scanner</p>
     <nav class="market" aria-label="Market" id="markets"></nav>
-    <button class="run" id="run"></button>
+    <button class="run" id="run"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span id="run-label"></span></button>
   </header>
   <nav class="views" aria-label="Tampilan" id="views"></nav>
   <p class="notice error" id="error" role="alert" hidden></p>
   <p class="notice" id="stale" hidden></p>
   <p class="meta" id="meta" role="status"></p>
   <details>
-    <summary>Atur scan, stop loss, dan take profit</summary>
+    <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Atur scan, stop loss, dan take profit<svg class="icon turn" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
     <form class="settings" id="settings">
       <label class="field">Timeframe candle <select name="interval"></select></label>
       <label class="field">Jarak stop loss (ATR) <input name="sl" type="number" min="0.1" step="0.1" required></label>
@@ -124,6 +181,8 @@ const MINUTES = { m: 1, h: 60, d: 1440 };
 const $ = id => document.getElementById(id);
 const state = { spot: {}, futures: {} };
 const form = $("settings");
+const phone = matchMedia("(max-width: 700px)");
+let persistent = true;  // false di Vercel: hasil disimpan di browser ini, bukan di server
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -133,6 +192,18 @@ function el(tag, props = {}, ...children) {
   node.append(...children.filter(c => c != null));
   return node;
 }
+
+function icon(name, cls = "") {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#i-" + name);
+  svg.setAttribute("class", "icon " + cls);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(use);
+  return svg;
+}
+const labeled = (name, text) => el("span", { className: "with-icon" }, icon(name), text);
+const noteIcon = n => n.startsWith("volume") ? "volume" : n.startsWith("RSI") ? "gauge" : n.startsWith("long") ? "funding" : "potensi";
 
 // ---------- URL: market, tampilan, filter, dan urutan bisa di-bookmark ----------
 function route() {
@@ -172,17 +243,29 @@ function requirement(c) {
 }
 
 // ---------- data ----------
-async function call(method, path) {
-  let res;
-  try { res = await fetch(path, { method }); }
-  catch { throw new Error("Server tidak bisa dihubungi. Pastikan python3 script/server.py masih jalan."); }
-  const body = await res.json();
+async function call(method, path, data) {
+  let res, body;
+  try { res = await fetch(path, { method, body: data && JSON.stringify(data) }); }
+  catch { throw new Error(persistent ? "Server tidak bisa dihubungi. Pastikan python3 script/server.py masih jalan." : "Server tidak bisa dihubungi. Cek koneksi internet."); }
+  try { body = await res.json(); }
+  catch { throw new Error(`Server gagal menjawab (HTTP ${res.status}). Coba lagi sebentar.`); }
   if (res.status === 404 && method === "GET") return null;
   if (!res.ok) throw new Error(body.error);
   return body;
 }
+const storageKey = market => "coin-scanner-" + market;
+function remember(market) {
+  if (persistent) return;
+  const { trade, potensi } = state[market];
+  try { localStorage.setItem(storageKey(market), JSON.stringify({ trade, potensi })); } catch { /* penyimpanan penuh atau diblokir */ }
+}
 async function load(market) {
   const s = state[market];
+  if (!persistent) {
+    try { Object.assign(s, JSON.parse(localStorage.getItem(storageKey(market)))); } catch { /* data rusak: anggap belum ada */ }
+    s.loading = false; render();
+    return;
+  }
   s.loading = true; s.error = null; render();
   try { [s.trade, s.potensi] = await Promise.all([call("GET", `/trade/${market}`), call("GET", `/potensi/${market}`)]); }
   catch (e) { s.error = e.message; }
@@ -193,7 +276,7 @@ async function work(market, job) {
   const s = state[market];
   s.busy = Date.now(); s.error = null; render();
   try { await job(s); } catch (e) { s.error = e.message; }
-  s.busy = null; render();
+  s.busy = null; remember(market); render();
 }
 $("run").onclick = () => {
   if (!form.reportValidity()) { form.closest("details").open = true; form.reportValidity(); return; }
@@ -201,13 +284,16 @@ $("run").onclick = () => {
   const scan = new URLSearchParams({ top: 500, interval: form.interval.value });
   work(market, async s => {
     s.trade = await call("POST", `/trade/${market}?${scan}`);
-    s.potensi = await call("POST", `/potensi/${market}?${plan}`);
+    await recalc(market, s, plan);
   });
 };
+async function recalc(market, s, plan) {
+  s.potensi = await call("POST", `/potensi/${market}?${plan}`, persistent ? undefined : s.trade);
+}
 form.onsubmit = e => {
   e.preventDefault();
   const { market } = route(), plan = planQuery();
-  work(market, async s => { s.potensi = await call("POST", `/potensi/${market}?${plan}`); });
+  work(market, s => recalc(market, s, plan));
 };
 
 // ---------- tampilan ----------
@@ -215,7 +301,7 @@ function render() {
   const r = route(), s = state[r.market];
   document.title = `${VIEWS[r.view]} ${MARKETS[r.market]} | Coin Scanner`;
   for (const [id, items, key] of [["markets", MARKETS, "market"], ["views", VIEWS, "view"]]) {
-    if (!$(id).children.length) for (const value of Object.keys(items)) $(id).append(el("a", { textContent: items[value] }));
+    if (!$(id).children.length) for (const value of Object.keys(items)) $(id).append(el("a", {}, icon(value), items[value]));
     Object.keys(items).forEach((value, i) => {
       const a = $(id).children[i];
       a.href = link({ [key]: value });
@@ -228,18 +314,19 @@ function render() {
   }
   $("run").disabled = $("recalc").disabled = !!s.busy;
   $("recalc").disabled ||= !s.trade;
-  $("run").textContent = `Scan ${r.market} sekarang`;
+  $("run").classList.toggle("busy", !!s.busy);
+  $("run-label").textContent = `Scan ${r.market} sekarang`;
   tick();
   $("error").hidden = !s.error;
-  $("error").textContent = s.error || "";
+  $("error").replaceChildren(labeled("alert", s.error || ""));
 
   const data = r.view === "trade" ? s.trade : s.potensi;
-  $("meta").textContent = data
-    ? `Discan ${ago(isoTime(data.scanned_at))}, candle ${data.interval}` + (r.view === "potensi" ? `, SL ${data.sl_atr} ATR, TP ${data.risk_reward}x jarak SL` : "")
-    : "";
+  $("meta").replaceChildren(data
+    ? labeled("clock", `Discan ${ago(isoTime(data.scanned_at))}, candle ${data.interval}` + (r.view === "potensi" ? `, SL ${data.sl_atr} ATR, TP ${data.risk_reward}x jarak SL` : ""))
+    : "");
   const warning = data && staleness(data, r, s);
   $("stale").hidden = !warning;
-  $("stale").textContent = warning || "";
+  $("stale").replaceChildren(labeled("alert", warning || ""));
 
   if (s.loading) $("main").replaceChildren(...Array.from({ length: 6 }, () => el("div", { className: "skeleton" })));
   else if (!data) $("main").replaceChildren(message(s.error ? "Data belum bisa ditampilkan" : `Belum ada hasil ${r.market}`,
@@ -248,7 +335,7 @@ function render() {
 }
 function tick() {
   const s = state[route().market];
-  if (s.busy) $("run").textContent = `Sedang diproses, ${Math.round((Date.now() - s.busy) / 1000)} detik`;
+  if (s.busy) $("run-label").textContent = `Sedang diproses, ${Math.round((Date.now() - s.busy) / 1000)} detik`;
 }
 setInterval(tick, 1000);
 
@@ -287,7 +374,7 @@ function renderPotensi(data, r, s) {
   const list = el("ul", { className: "ladders" });
   for (const c of coins) {
     const down = -c.stop_loss_pct / total * 100, up = c.take_profit_pct / total * 100;
-    const cell = (label, value, extra, cls) => el("div", {}, el("dt", { textContent: label }),
+    const cell = (name, label, value, extra, cls) => el("div", {}, el("dt", {}, labeled(name, label)),
       el("dd", {}, price(value), el("span", { className: cls || "", textContent: extra })));
     list.append(el("li", { className: "ladder" },
       el("div", {}, el("h2", { textContent: plainName(c.symbol) }),
@@ -298,10 +385,10 @@ function renderPotensi(data, r, s) {
           el("i", { className: "gain", style: `left:${axis}%;width:${up}%` }),
           el("i", { className: "entry", style: `left:${axis}%` })),
         el("dl", { className: "prices", style: `grid-template-columns:minmax(max-content,${axis}%) 1fr 1fr` },
-          cell("Stop loss", c.stop_loss, signed(c.stop_loss_pct), "down"),
-          cell("Entry", c.entry, "harga saat scan"),
-          cell("Take profit", c.take_profit, signed(c.take_profit_pct), "up"))),
-      el("ul", { className: "notes" }, ...c.notes.map(n => el("li", { textContent: n })))));
+          cell("stop", "Stop loss", c.stop_loss, signed(c.stop_loss_pct), "down"),
+          cell("entry", "Entry", c.entry, "harga saat scan"),
+          cell("target", "Take profit", c.take_profit, signed(c.take_profit_pct), "up"))),
+      el("ul", { className: "notes" }, ...c.notes.map(n => el("li", {}, icon(noteIcon(n)), n)))));
   }
   main.replaceChildren(el("h1", { textContent: title }), el("p", { className: "lead", textContent: caution }), list);
 }
@@ -314,7 +401,7 @@ function viewLink(text, changes) {
 const COLUMNS = [
   { key: "symbol", label: "Coin", cls: "text", show: c => plainName(c.symbol) },
   { key: "score", label: "Skor", show: c => c.score.toFixed(0) },
-  { key: "bias", label: "Arah", cls: "text mid", show: c => c.bias },
+  { key: "bias", label: "Arah", cls: "text mid", show: c => c.bias, icon: c => c.bias },
   { key: "price", label: "Harga", show: c => price(c.price) },
   { key: "change_24h", label: "24 jam", show: c => signed(c.change_24h), color: true },
   { key: "volume_24h", label: "Volume", cls: "mid", show: c => compact(c.volume_24h) },
@@ -322,9 +409,21 @@ const COLUMNS = [
   { key: "rsi", label: "RSI", cls: "mid", show: c => c.rsi.toFixed(0) },
   { key: "funding_8h", label: "Funding 8 jam", cls: "wide", futures: true, show: c => signed(c.funding_8h, 3) },
   { key: "oi_change_24h", label: "OI 24 jam", cls: "wide", futures: true, show: c => signed(c.oi_change_24h), color: true },
-  { key: "syarat", label: "Syarat potensi", cls: "text mid", show: requirement },
+  { key: "syarat", label: "Syarat potensi", cls: "text mid", show: requirement, icon: c => requirement(c) === "Lolos" ? "yes" : "no" },
   { key: "signals", label: "Sinyal", cls: "text wide", show: c => c.signals.join(", ") || "-" },
 ];
+const content = (c, coin) => c.icon ? labeled(c.icon(coin), c.show(coin)) : c.show(coin);
+function card(coin, columns) {
+  const rest = columns.filter(c => !["symbol", "price", "change_24h", "score"].includes(c.key));
+  return el("details", {},
+    el("summary", {},
+      el("span", {}, el("strong", { textContent: plainName(coin.symbol) }), el("small", {}, labeled(coin.bias, `Skor ${coin.score.toFixed(0)}`))),
+      el("span", { className: "amount" }, el("strong", { textContent: price(coin.price) }),
+        el("span", { className: tone(coin.change_24h), textContent: signed(coin.change_24h) })),
+      icon("chevron", "turn")),
+    el("dl", {}, ...rest.map(c => el("div", { className: c.key === "signals" ? "full" : "" },
+      el("dt", { textContent: c.label }), el("dd", {}, content(c, coin))))));
+}
 function renderTrade(data, r) {
   const main = $("main");
   const columns = COLUMNS.filter(c => !c.futures || r.market === "futures");
@@ -351,6 +450,10 @@ function renderTrade(data, r) {
         : message("Scan ini tidak menemukan coin", "Turunkan SCAN_MIN_VOLUME di .env, restart server, lalu scan ulang."));
       return;
     }
+    if (phone.matches) {
+      holder.replaceChildren(el("div", { className: "cards" }, ...rows.map(coin => card(coin, columns))));
+      return;
+    }
     const head = el("tr", {}, ...columns.map(c => {
       const active = c.key === key;
       const button = el("button", { textContent: c.label + (active ? (dir < 0 ? " ↓" : " ↑") : "") });
@@ -364,26 +467,34 @@ function renderTrade(data, r) {
       return th;
     }));
     const body = rows.map(coin => el("tr", {}, ...columns.map((c, i) => el(i ? "td" : "th", {
-      className: [c.cls, c.color && tone(coin[c.key])].filter(Boolean).join(" "), textContent: c.show(coin), ...(i ? {} : { scope: "row" }),
-    }))));
+      className: [c.cls, c.color && tone(coin[c.key])].filter(Boolean).join(" "), ...(i ? {} : { scope: "row" }),
+    }, content(c, coin)))));
     holder.replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
   };
   search.oninput = () => { go({ cari: search.value }, true); update(); };
   bias.onchange = () => { go({ arah: bias.value }, true); update(); };
+  // Di HP tidak ada kepala kolom untuk diklik, jadi urutannya dipilih di sini.
+  const sort = el("select", {}, ...columns.filter(c => c.key !== "signals").flatMap(c => ["-", ""].map(d =>
+    el("option", { value: d + c.key, textContent: `${c.label} ${["symbol", "bias", "syarat"].includes(c.key) ? (d ? "Z-A" : "A-Z") : (d ? "tertinggi" : "terendah")}` }))));
+  sort.value = r.urut;
+  sort.onchange = () => { go({ urut: sort.value }, true); update(); };
   main.replaceChildren(
     el("div", { className: "settings", style: "margin-top:12px" },
-      el("label", { className: "field" }, "Cari coin", search), el("label", { className: "field" }, "Arah", bias)),
+      el("label", { className: "field" }, labeled("search", "Cari coin"), search), el("label", { className: "field" }, "Arah", bias),
+      phone.matches ? el("label", { className: "field sort" }, "Urutkan", sort) : null),
     count, holder,
     el("p", { className: "lead", style: "margin-top:20px", textContent: "Skor 0-100 menunjukkan seberapa tidak biasa pergerakannya, bukan sinyal beli atau jual." }));
   update();
 }
 
 window.onpopstate = render;
+phone.onchange = render;
+state.spot.loading = state.futures.loading = true; render();
 call("GET", "/api").then(api => {
+  persistent = api.persistent;
   form.interval.append(...api.intervals.map(i => el("option", { value: i, textContent: i })));
   form.interval.value = api.defaults.interval; form.sl.value = api.defaults.sl_atr; form.rr.value = api.defaults.rr;
-}).catch(() => {});
-load("spot"); load("futures");
+}).catch(() => {}).then(() => { load("spot"); load("futures"); });
 </script>
 </body>
 </html>
