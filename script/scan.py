@@ -154,10 +154,11 @@ def analyze(candles, funding=None, oi_change=None):
             signals.append("long bayar mahal" if funding > 0 else "short bayar mahal")
 
     # Dipakai potensi.py, tidak ikut skor. None = riwayat belum cukup untuk EMA 200.
-    trend_up = None
+    trend_up = trend_down = None
     if len(closes) > 200:
         slowest = ema(closes, 200)
         trend_up = price > slowest and slow > slowest
+        trend_down = price < slowest and slow < slowest
 
     score = 100 * sum(w * v for w, v in parts) / sum(w for w, _ in parts)
     return {
@@ -166,7 +167,9 @@ def analyze(candles, funding=None, oi_change=None):
         "price": price,
         "atr": avg_range,
         "breakout_55": price > max(highs[-56:-1]),
+        "breakdown_55": price < min(lows[-56:-1]),
         "trend_up": trend_up,
+        "trend_down": trend_down,
         "rvol": round(rvol, 2),
         "rsi": round(strength, 1),
         "signals": signals,

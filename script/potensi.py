@@ -22,56 +22,77 @@ TESTED_INTERVAL = "1d"
 MINUTES = {"m": 1, "h": 60, "d": 1440}
 
 
-def reject_reason(coin):
-    """Alasan coin dicoret, atau None kalau breakout 55 candle di tren naik."""
+def direction(coin, allow_short):
+    """(arah, alasan). Arah "long", "short", atau None kalau coin dicoret.
+
+    Long: tembus high 55 candle di tren naik. Short: kebalikannya, tembus low 55 candle di tren turun.
+    """
     if coin["trend_up"] is None:
-        return "riwayat kurang dari 200 candle"
-    if not coin["trend_up"]:
-        return "tren besar tidak naik"
-    if not coin["breakout_55"]:
-        return "belum breakout high 55"
-    return None
+        return None, "riwayat kurang dari 200 candle"
+    if coin["trend_up"]:
+        if coin["breakout_55"]:
+            return "long", "tembus high 55 candle, tren besar naik"
+        return None, "tren naik, belum tembus high 55"
+    if not allow_short:
+        return None, "tren besar tidak naik"
+    if coin["trend_down"]:
+        if coin["breakdown_55"]:
+            return "short", "tembus low 55 candle, tren besar turun"
+        return None, "tren turun, belum tembus low 55"
+    return None, "tren besar belum jelas"
 
 
-def notes(coin):
+def notes(coin, side):
     """Hal yang perlu dicek sendiri. Cuma info, tidak ikut menentukan lolos atau tidak."""
     out = [f"volume {coin['rvol']:.1f}x"]
-    if coin["rsi"] >= 75:
-        out.append(f"RSI tinggi ({coin['rsi']:.0f})")
-    if coin["change_24h"] >= 15:
-        out.append("sudah naik banyak hari ini")
-    if (coin.get("funding_8h") or 0) >= 0.05:
-        out.append("long bayar mahal")
+    funding = coin.get("funding_8h") or 0
+    if side == "long":
+        if coin["rsi"] >= 75:
+            out.append(f"RSI tinggi ({coin['rsi']:.0f})")
+        if coin["change_24h"] >= 15:
+            out.append("sudah naik banyak hari ini")
+        if funding >= 0.05:
+            out.append("long bayar mahal")
+    else:
+        if coin["rsi"] <= 25:
+            out.append(f"RSI rendah ({coin['rsi']:.0f})")
+        if coin["change_24h"] <= -15:
+            out.append("sudah turun banyak hari ini")
+        if funding <= -0.05:
+            out.append("short bayar mahal")
     return out
 
 
-def levels(coin, sl_atr, rr):
-    """(stop loss, take profit) untuk posisi beli di harga scan, atau None kalau tidak masuk akal.
+def levels(coin, sl_atr, rr, side="long"):
+    """(stop loss, take profit) dari harga scan, atau None kalau tidak masuk akal.
 
     Jarak SL = sl_atr x ATR (rata-rata range 14 candle), jarak TP = rr x jarak SL.
+    Long: SL di bawah dan TP di atas entry. Short: sebaliknya.
     """
     price, tick = Decimal(str(coin["price"])), Decimal(coin["tick_size"])
-    risk = Decimal(str(coin["atr"])) * Decimal(str(sl_atr))
+    risk = Decimal(str(coin["atr"])) * Decimal(str(sl_atr)) * (1 if side == "long" else -1)
 
     def snap(value):  # harga order harus kelipatan tick size
         return (value / tick).to_integral_value(ROUND_FLOOR) * tick
 
     stop, target = snap(price - risk), snap(price + risk * Decimal(str(rr)))
-    return (float(stop), float(target)) if 0 < stop < price < target else None
+    low, high = min(stop, target), max(stop, target)
+    return (float(stop), float(target)) if 0 < low < price < high else None
 
 
-def pick(coins, sl_atr, rr):
-    """(lolos, dicoret). Yang lolos diurutkan dari volume 24 jam terbesar."""
+def pick(coins, sl_atr, rr, allow_short=False):
+    """(lolos, dicoret). Yang lolos: long dulu lalu short, masing-masing dari volume 24 jam terbesar."""
     picked, rejected = [], []
     for coin in coins:
-        reason, level = reject_reason(coin), levels(coin, sl_atr, rr)
-        if reason is None and level is None:
+        side, reason = direction(coin, allow_short)
+        level = levels(coin, sl_atr, rr, side) if side else None
+        if side and level is None:
             reason = "SL/TP tidak bisa dihitung wajar"
-        if reason:
+        if level is None:
             rejected.append((coin["symbol"], reason))
         else:
-            picked.append((coin, *level))
-    picked.sort(key=lambda p: p[0]["volume_24h"], reverse=True)
+            picked.append((coin, side, reason, *level))
+    picked.sort(key=lambda p: (p[1], -p[0]["volume_24h"]))
     return picked, rejected
 
 
@@ -90,15 +111,15 @@ def load(market, folder=TRADE_DIR):
         raise DataError(f"export/trade/{market}.json belum ada, jalankan dulu: {again}") from None
     except (OSError, ValueError) as e:
         raise DataError(f"gagal membaca {path}: {e}") from e
-    if any("trend_up" not in c for c in data["coins"]):
-        raise DataError(f"export/trade/{market}.json masih format lama, jalankan ulang: {again}")
     return data
 
 
 def evaluate(data, args):
     """(hasil untuk disimpan, coin yang dicoret, peringatan)."""
     interval, market = data["interval"], data["market"]
-    picked, rejected = pick(data["coins"], args.sl_atr, args.rr)
+    if any("trend_down" not in c for c in data["coins"]):
+        raise DataError(f"hasil scan {market} masih format lama, scan ulang dulu")
+    picked, rejected = pick(data["coins"], args.sl_atr, args.rr, allow_short=market == "futures")
     result = {
         "market": market,
         "interval": interval,
@@ -107,6 +128,8 @@ def evaluate(data, args):
         "risk_reward": args.rr,
         "coins": [{
             "symbol": c["symbol"],
+            "side": side,
+            "reason": reason,
             "entry": c["price"],
             "stop_loss": stop,
             "take_profit": target,
@@ -114,8 +137,8 @@ def evaluate(data, args):
             "take_profit_pct": round((target / c["price"] - 1) * 100, 2),
             "change_24h": c["change_24h"],
             "volume_24h": c["volume_24h"],
-            "notes": notes(c),
-        } for c, stop, target in picked],
+            "notes": notes(c, side),
+        } for c, side, reason, stop, target in picked],
     }
     warnings = []
     seconds = int(interval[:-1]) * MINUTES[interval[-1]] * 60
@@ -143,15 +166,15 @@ def show(data, args, folder=POTENSI_DIR):
     print(f"\n{data['market'].upper()} | {data['interval']} | discan {age:.0f} menit lalu | "
           f"{len(data['coins'])} coin di file\n")
     if result["coins"]:
-        table = [["COIN", "ENTRY", "STOP LOSS", "TAKE PROFIT", "24H", "CATATAN"]]
-        table += [[r["symbol"], fmt_price(r["entry"]),
+        table = [["COIN", "POSISI", "ENTRY", "STOP LOSS", "TAKE PROFIT", "24H", "CATATAN"]]
+        table += [[r["symbol"], "BELI" if data["market"] == "spot" else r["side"].upper(), fmt_price(r["entry"]),
                    f"{fmt_price(r['stop_loss'])} ({pct(r['stop_loss_pct'], 1)})",
                    f"{fmt_price(r['take_profit'])} ({pct(r['take_profit_pct'], 1)})",
                    pct(r["change_24h"], 1), ", ".join(r["notes"])] for r in result["coins"]]
-        widths = [max(len(row[i]) for row in table) for i in range(5)]
+        widths = [max(len(row[i]) for row in table) for i in range(6)]
         for row in table:
-            cells = [row[0].ljust(widths[0])] + [row[i].rjust(widths[i]) for i in range(1, 5)]
-            print("  ".join(cells + [row[5]]))
+            cells = [row[0].ljust(widths[0])] + [row[i].rjust(widths[i]) for i in range(1, 6)]
+            print("  ".join(cells + [row[6]]))
     else:
         print("Tidak ada coin yang memenuhi syarat.")
     if args.detail and rejected:
@@ -186,7 +209,7 @@ def main():
         except OSError as e:
             print(f"Error: gagal menyimpan hasil: {e}", file=sys.stderr)
     if found:
-        print("\nLolos = breakout high 55 candle di tren naik, bukan jaminan harga naik.")
+        print("\nLong/beli = tembus high 55 candle di tren naik. Short = tembus low 55 candle di tren turun. Bukan jaminan untung.")
     return 0 if found else 1
 
 

@@ -67,16 +67,22 @@ details[open] > summary .turn { transform: rotate(180deg); }
 .plain { height: 40px; padding: 0 16px; border: 1px solid var(--act); border-radius: 8px; background: none; color: var(--act); }
 
 /* Tangga harga: semua baris memakai skala persen yang sama dan titik entry yang sejajar. */
-.ladders { list-style: none; margin: 24px 0 0; padding: 0; }
+.ladders { list-style: none; margin: 16px 0 0; padding: 0; }
 .ladder { display: grid; grid-template-columns: 150px minmax(0, 1fr) 210px; gap: 8px 36px; padding: 22px 0; border-top: 1px solid var(--line); }
-.ladder h2 { margin: 0; font-size: 1.25rem; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.side { margin-top: 32px; }
+.side > h2 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.ladder h3 { margin: 0; font-size: 1.25rem; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .ladder .change { font-size: .95rem; }
 .rail { position: relative; height: 22px; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
 .rail i { position: absolute; top: 3px; bottom: 3px; }
-.rail .risk { background: var(--down-fill); border-radius: 4px 0 0 4px; }
-.rail .gain { background: var(--up-fill); border-radius: 0 4px 4px 0; }
+.rail .risk { background: var(--down-fill); }
+.rail .left { border-radius: 4px 0 0 4px; } .rail .right { border-radius: 0 4px 4px 0; }
+.position { width: fit-content; margin: 6px 0 4px; padding: 3px 10px; border-radius: 6px; font-weight: 600; color: var(--sheet); }
+.position.long { background: var(--up); } .position.short { background: var(--down); }
+.rail .gain { background: var(--up-fill); }
 .rail .entry { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); }
-.prices { position: relative; display: grid; margin: 8px 0 0; }
+.prices { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 8px 0 0; }
+.prices div:nth-child(2) { text-align: center; }
 .prices div:last-child { text-align: right; }
 .prices dt { white-space: nowrap; font-size: .85rem; color: var(--soft); }
 .prices dd { margin: 0; font-weight: 600; }
@@ -206,7 +212,7 @@ function icon(name, cls = "") {
   return svg;
 }
 const labeled = (name, text) => el("span", { className: "with-icon" }, icon(name), text);
-const noteIcon = n => n.startsWith("volume") ? "volume" : n.startsWith("RSI") ? "gauge" : n.startsWith("long") ? "funding" : "potensi";
+const noteIcon = n => n.startsWith("volume") ? "volume" : n.startsWith("RSI") ? "gauge" : /^(long|short) bayar/.test(n) ? "funding" : "potensi";
 
 // ---------- URL: market, tampilan, filter, dan urutan bisa di-bookmark ----------
 function route() {
@@ -239,11 +245,17 @@ function ago(iso) {
 }
 // Browser lama tidak menerima +0700 tanpa titik dua.
 const isoTime = s => s.replace(/([+-]\d\d)(\d\d)$/, "$1:$2");
+// Sama dengan direction() di script/potensi.py. Short cuma ada di futures.
+const POSITION = { long: "Open long", short: "Open short", beli: "Beli" };
 function requirement(c) {
+  const futures = route().market === "futures";
   if (c.trend_up == null) return "Riwayat kurang";
-  if (!c.trend_up) return "Tren besar tidak naik";
-  return c.breakout_55 ? "Lolos" : "Belum breakout";
+  if (c.trend_up) return c.breakout_55 ? (futures ? POSITION.long : POSITION.beli) : "Tren naik, belum breakout";
+  if (!futures) return "Tren besar tidak naik";
+  if (c.trend_down) return c.breakdown_55 ? POSITION.short : "Tren turun, belum breakdown";
+  return "Tren belum jelas";
 }
+const qualifies = c => Object.values(POSITION).includes(requirement(c));
 
 // ---------- data ----------
 async function call(method, path, data) {
@@ -343,6 +355,8 @@ function tick() {
 setInterval(tick, 1000);
 
 function staleness(data, r, s) {
+  if (s.trade && s.trade.coins.some(c => !("trend_down" in c)))
+    return "Hasil ini dari versi lama yang belum menganalisa short. Restart server, lalu scan ulang.";
   const size = parseInt(data.interval) * MINUTES[data.interval.slice(-1)] * 60000;
   if (Math.floor(Date.now() / size) !== Math.floor(new Date(isoTime(data.scanned_at)) / size))
     return `Sudah ada candle ${data.interval} baru sejak scan ini. Scan ulang supaya harga dan hasilnya terbaru.`;
@@ -359,41 +373,55 @@ function message(title, ...lines) {
 function renderPotensi(data, r, s) {
   const coins = data.coins, main = $("main");
   const same = s.trade && s.trade.scanned_at === data.scanned_at;
-  const title = coins.length ? `${coins.length} coin ${r.market} breakout di tren naik` : `Tidak ada coin ${r.market} yang lolos`;
-  const caution = "Harga tembus high 55 candle dan tren besarnya naik. Di uji historis spot hasilnya positif tapi belum terbukti"
-    + (r.market === "futures" ? ", dan futures belum diuji." : ".") + " Ini bukan jaminan harga naik.";
+  const futures = r.market === "futures";
+  const sides = futures ? ["long", "short"] : ["long"];
+  const of = side => coins.filter(c => (c.side || "long") === side);
+  const title = !coins.length ? `Tidak ada coin ${r.market} yang lolos`
+    : futures ? sides.map(x => `${of(x).length} ${x}`).join(" dan ") : `${coins.length} coin untuk dibeli`;
+  const caution = futures
+    ? "Di uji historis futures, long cuma untung tipis dan short belum terbukti untung. Pakai sebagai bahan cek, bukan perintah buka posisi."
+    : "Harga tembus high 55 candle dan tren besarnya naik. Di uji historis hasilnya positif tapi belum terbukti. Ini bukan jaminan harga naik.";
   if (!coins.length) {
     const count = {};
     if (same) for (const c of s.trade.coins) count[requirement(c)] = (count[requirement(c)] || 0) + 1;
     const why = Object.entries(count).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", ");
     main.replaceChildren(message(title, why ? `Dari ${s.trade.coins.length} coin: ${why}.` : null,
-      "Hasil kosong itu wajar saat pasar tidak sedang naik. Coba lagi setelah candle berikutnya close.",
+      (futures ? "Hasil kosong itu wajar saat tidak ada harga yang menembus batas 55 candle." : "Hasil kosong itu wajar saat pasar tidak sedang naik.") + " Coba lagi setelah candle berikutnya close.",
       el("p", {}, viewLink("Lihat semua coin yang discan", { view: "trade" }))));
     return;
   }
-  // Satu skala untuk semua coin supaya jarak SL dan TP bisa dibandingkan langsung.
-  const risk = Math.max(...coins.map(c => -c.stop_loss_pct)), gain = Math.max(...coins.map(c => c.take_profit_pct));
-  const total = risk + gain, axis = risk / total * 100;
-  const list = el("ul", { className: "ladders" });
-  for (const c of coins) {
-    const down = -c.stop_loss_pct / total * 100, up = c.take_profit_pct / total * 100;
-    const cell = (name, label, value, extra, cls) => el("div", {}, el("dt", {}, labeled(name, label)),
-      el("dd", {}, price(value), el("span", { className: cls || "", textContent: extra })));
-    list.append(el("li", { className: "ladder" },
-      el("div", {}, el("h2", { textContent: plainName(c.symbol) }),
+  // Satu skala untuk semua coin, entry di tengah, harga rendah di kiri. Jadi short terlihat sebagai cerminan long.
+  const scale = Math.max(...coins.flatMap(c => [Math.abs(c.stop_loss_pct), Math.abs(c.take_profit_pct)]));
+  const width = v => Math.abs(v) / scale * 50;
+  const cell = (name, label, value, extra, cls) => el("div", {}, el("dt", {}, labeled(name, label)),
+    el("dd", {}, price(value), el("span", { className: cls || "", textContent: extra })));
+  const row = c => {
+    const short = c.side === "short";
+    const position = !futures ? "beli" : short ? "short" : "long";
+    const stop = cell("stop", "Stop loss", c.stop_loss, `${signed(c.stop_loss_pct)}, rugi`, "down");
+    const target = cell("target", "Take profit", c.take_profit, `${signed(c.take_profit_pct)}, untung`, "up");
+    const bar = (cls, pct) => el("i", { className: `${cls} ${pct < 0 ? "left" : "right"}`, style: `${pct < 0 ? "right" : "left"}:50%;width:${width(pct)}%` });
+    return el("li", { className: "ladder" },
+      el("div", {}, el("h3", { textContent: plainName(c.symbol) }),
+        el("div", { className: `position ${short ? "short" : "long"}` }, labeled(short ? "turun" : "naik", POSITION[position])),
         el("div", { className: "change " + tone(c.change_24h), textContent: `${signed(c.change_24h)} 24 jam` })),
       el("div", {},
-        el("div", { className: "rail", "aria-hidden": "true" },
-          el("i", { className: "risk", style: `left:${axis - down}%;width:${down}%` }),
-          el("i", { className: "gain", style: `left:${axis}%;width:${up}%` }),
-          el("i", { className: "entry", style: `left:${axis}%` })),
-        el("dl", { className: "prices", style: `grid-template-columns:minmax(max-content,${axis}%) 1fr 1fr` },
-          cell("stop", "Stop loss", c.stop_loss, signed(c.stop_loss_pct), "down"),
-          cell("entry", "Entry", c.entry, "harga saat scan"),
-          cell("target", "Take profit", c.take_profit, signed(c.take_profit_pct), "up"))),
-      el("ul", { className: "notes" }, ...c.notes.map(n => el("li", {}, icon(noteIcon(n)), n)))));
-  }
-  main.replaceChildren(el("h1", { textContent: title }), el("p", { className: "lead", textContent: caution }), list);
+        el("div", { className: "rail", "aria-hidden": "true" }, bar("risk", c.stop_loss_pct), bar("gain", c.take_profit_pct), el("i", { className: "entry", style: "left:50%" })),
+        el("dl", { className: "prices" }, short ? target : stop, cell("entry", "Entry", c.entry, "harga saat scan"), short ? stop : target)),
+      el("ul", { className: "notes" }, c.reason ? el("li", {}, icon("yes"), c.reason) : null, ...c.notes.map(n => el("li", {}, icon(noteIcon(n)), n))));
+  };
+  const about = {
+    long: "Untung kalau harga naik. Stop loss di bawah entry, take profit di atas.",
+    short: "Untung kalau harga turun. Stop loss di atas entry, take profit di bawah.",
+  };
+  const sections = sides.map(side => {
+    const list = of(side);
+    return el("section", { className: "side" },
+      futures ? el("h2", {}, labeled(side === "short" ? "turun" : "naik", `${POSITION[side]} (${list.length})`)) : null,
+      futures ? el("p", { className: "lead", textContent: list.length ? about[side] : `Tidak ada coin yang memenuhi syarat ${side} di scan ini.` }) : null,
+      list.length ? el("ul", { className: "ladders" }, ...list.map(row)) : null);
+  });
+  main.replaceChildren(el("h1", { textContent: title }), el("p", { className: "lead", textContent: caution }), ...sections);
 }
 function viewLink(text, changes) {
   const a = el("a", { href: link(changes), textContent: text, style: "color:var(--act)" });
@@ -412,7 +440,7 @@ const COLUMNS = [
   { key: "rsi", label: "RSI", cls: "mid", show: c => c.rsi.toFixed(0) },
   { key: "funding_8h", label: "Funding 8 jam", cls: "wide", futures: true, show: c => signed(c.funding_8h, 3) },
   { key: "oi_change_24h", label: "OI 24 jam", cls: "wide", futures: true, show: c => signed(c.oi_change_24h), color: true },
-  { key: "syarat", label: "Syarat potensi", cls: "text mid", show: requirement, icon: c => requirement(c) === "Lolos" ? "yes" : "no" },
+  { key: "syarat", label: "Potensi", cls: "text mid", show: requirement, icon: c => qualifies(c) ? "yes" : "no" },
   { key: "signals", label: "Sinyal", cls: "text wide", show: c => c.signals.join(", ") || "-" },
 ];
 const content = (c, coin) => c.icon ? labeled(c.icon(coin), c.show(coin)) : c.show(coin);

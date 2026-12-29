@@ -40,6 +40,8 @@ class ScanTest(unittest.TestCase):
         up, down = analyze(rising), analyze(falling)
         self.assertEqual((up["trend_up"], up["breakout_55"]), (True, True))
         self.assertEqual((down["trend_up"], down["breakout_55"]), (False, False))
+        self.assertEqual((down["trend_down"], down["breakdown_55"]), (True, True))
+        self.assertEqual((up["trend_down"], up["breakdown_55"]), (False, False))
         # Tembus high 20 tapi belum high 55.
         partial = analyze(flat(200) + [candle(120, 120)] + flat(40) + [candle(101, 110)])
         self.assertIn("breakout high 20", partial["signals"])

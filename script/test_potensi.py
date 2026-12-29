@@ -7,29 +7,43 @@ import time
 import unittest
 from argparse import Namespace
 
-from potensi import levels, notes, pick, reject_reason, show
+from potensi import direction, levels, notes, pick, show
 
 
 def coin(**changes):
-    return {"symbol": "AUSDT", "trend_up": True, "breakout_55": True, "rsi": 60, "change_24h": 3,
+    return {"symbol": "AUSDT", "trend_up": True, "trend_down": False, "breakout_55": True,
+            "breakdown_55": False, "rsi": 60, "change_24h": 3,
             "rvol": 3, "volume_24h": 1e6, "price": 100, "atr": 1.5, "tick_size": "0.01000000", **changes}
 
 
+SHORT = coin(trend_up=False, trend_down=True, breakout_55=False, breakdown_55=True)
+
+
 class PotensiTest(unittest.TestCase):
-    def test_rejects(self):
-        self.assertIsNone(reject_reason(coin()))
-        for bad in ({"trend_up": None}, {"trend_up": False}, {"breakout_55": False}):
-            self.assertIsNotNone(reject_reason(coin(**bad)), bad)
+    def test_direction(self):
+        self.assertEqual(direction(coin(), True)[0], "long")
+        self.assertEqual(direction(SHORT, True)[0], "short")
+        self.assertIsNone(direction(SHORT, False)[0])  # spot tidak bisa short
+        for bad in ({"trend_up": None}, {"trend_up": False}, {"breakout_55": False},
+                    {"trend_up": False, "breakdown_55": True}, {**SHORT, "breakdown_55": False}):
+            self.assertIsNone(direction(coin(**bad), True)[0], bad)
 
     def test_notes(self):
-        self.assertEqual(notes(coin(funding_8h=None)), ["volume 3.0x"])
-        self.assertEqual(len(notes(coin(rsi=80, change_24h=20, funding_8h=0.1))), 4)
+        self.assertEqual(notes(coin(funding_8h=None), "long"), ["volume 3.0x"])
+        self.assertEqual(len(notes(coin(rsi=80, change_24h=20, funding_8h=0.1), "long")), 4)
+        self.assertEqual(len(notes(coin(rsi=80, change_24h=20, funding_8h=0.1), "short")), 1)
+        self.assertEqual(len(notes(coin(rsi=20, change_24h=-20, funding_8h=-0.1), "short")), 4)
 
     def test_pick_sorts_and_filters(self):
-        picked, rejected = pick([coin(symbol="B"), coin(symbol="A", volume_24h=2e6),
-                                 coin(symbol="C", breakout_55=False), coin(symbol="D", atr=0)], 2, 2)
-        self.assertEqual([p[0]["symbol"] for p in picked], ["A", "B"])
+        coins = [{**SHORT, "symbol": "S"}, coin(symbol="B"), coin(symbol="A", volume_24h=2e6),
+                 coin(symbol="C", breakout_55=False), coin(symbol="D", atr=0)]
+        picked, rejected = pick(coins, 2, 2, allow_short=True)
+        self.assertEqual([p[0]["symbol"] for p in picked], ["A", "B", "S"])
         self.assertEqual([s for s, _ in rejected], ["C", "D"])
+
+    def test_short_levels(self):
+        self.assertEqual(levels(SHORT, 2, 2, "short"), (103, 94))
+        self.assertIsNone(levels({**SHORT, "atr": 30}, 2, 2, "short"))  # TP di bawah nol
 
     def test_levels(self):
         self.assertEqual(levels(coin(), 2, 2), (97, 106))

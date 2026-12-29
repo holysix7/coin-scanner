@@ -23,23 +23,36 @@ python3 script/potensi.py spot          # nilai export/trade/spot.json (tanpa ar
 python3 script/potensi.py --detail      # tampilkan juga coin yang dicoret dan alasannya
 ```
 
-Coin lolos kalau candle terakhir yang sudah close memenuhi dua syarat:
+Yang dinilai adalah candle terakhir yang sudah close:
 
-- Breakout: close di atas high 55 candle sebelumnya.
-- Tren naik: close dan EMA 50 di atas EMA 200 (butuh riwayat lebih dari 200 candle).
+| Posisi | Market | Syarat |
+|---|---|---|
+| Beli / long | spot, futures | Close di atas high 55 candle sebelumnya, dan tren naik (close dan EMA 50 di atas EMA 200) |
+| Short | futures saja | Close di bawah low 55 candle sebelumnya, dan tren turun (close dan EMA 50 di bawah EMA 200) |
 
-Kolom CATATAN (volume, RSI tinggi, funding) cuma info, tidak menentukan lolos atau tidak.
+Butuh riwayat lebih dari 200 candle. Posisinya ada di field `side` (`long` atau `short`), alasannya di `reason`.
+Kolom CATATAN (volume, RSI, funding) cuma info, tidak menentukan lolos atau tidak.
 Aturan ini dipilih untuk timeframe 1d. Candle 1d Binance close jam 07:00 WIB, jadi scan setelah itu.
 
 Hasilnya disimpan ke `export/potensi/spot.json` / `export/potensi/futures.json` (ditimpa tiap dijalankan),
 isinya entry, stop loss, dan take profit per coin. Harga dibulatkan ke tick size Binance.
 
 - Entry = harga saat scan.
-- Stop loss = entry - 2 x ATR (rata-rata range 14 candle). Ubah dengan `--sl-atr`.
-- Take profit = 2 x jarak stop loss. Ubah dengan `--rr`.
+- Stop loss = 2 x ATR (rata-rata range 14 candle) dari entry. Ubah dengan `--sl-atr`.
+  Untuk long di bawah entry, untuk short di atas entry.
+- Take profit = 2 x jarak stop loss, ke arah sebaliknya. Ubah dengan `--rr`.
 - Di uji historis, posisi yang belum kena SL/TP ditutup setelah 60 candle.
 
-Uji historisnya positif tapi belum cukup kuat untuk disebut terbukti, dan futures belum diuji.
+Hasil uji historis 1d (rata-rata per trade dalam kelipatan risiko, sudah dipotong biaya, dan funding untuk futures):
+
+| Posisi | Sampai pertengahan 2025 | Setelahnya |
+|---|---|---|
+| Spot beli | +0,25 | +0,18 |
+| Futures long | +0,13 | +0,05 |
+| Futures short | -0,24 | +0,03 |
+
+Belum ada yang cukup kuat untuk disebut terbukti, dan short belum menguntungkan. Coin yang diuji adalah yang ramai
+sekarang, jadi coin yang sudah mati tidak ikut terhitung.
 
 ## UI
 
