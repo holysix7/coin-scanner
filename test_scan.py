@@ -33,6 +33,18 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(up["rvol"], 5)
         self.assertGreater(up["score"], base["score"] + 40)
 
+    def test_breakout_55_and_trend(self):
+        self.assertIsNone(analyze(flat())["trend_up"])
+        rising = [candle(100 + i, 101 + i) for i in range(260)]
+        falling = [candle(400 - i, 399 - i) for i in range(260)]
+        up, down = analyze(rising), analyze(falling)
+        self.assertEqual((up["trend_up"], up["breakout_55"]), (True, True))
+        self.assertEqual((down["trend_up"], down["breakout_55"]), (False, False))
+        # Tembus high 20 tapi belum high 55.
+        partial = analyze(flat(200) + [candle(120, 120)] + flat(40) + [candle(101, 110)])
+        self.assertIn("breakout high 20", partial["signals"])
+        self.assertFalse(partial["breakout_55"])
+
     def test_futures_data(self):
         r = analyze(flat(), funding=-0.1, oi_change=30)
         self.assertIn("short bayar mahal", r["signals"])

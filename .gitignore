@@ -1,3 +1,5 @@
 __pycache__
-futures.json
-spot.json
+export/potensi/futures.json
+export/potensi/spot.json
+export/trade/futures.json
+export/trade/spot.json

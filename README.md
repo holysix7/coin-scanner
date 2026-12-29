@@ -11,9 +11,35 @@ python3 scan.py futures --json       # tampilkan JSON di terminal
 python3 scan.py --help               # semua opsi
 ```
 
-Setiap scan otomatis disimpan ke `spot.json` atau `futures.json` di folder ini.
+Setiap scan otomatis disimpan ke `export/trade/spot.json` atau `export/trade/futures.json`.
 Scan ulang menimpa file market yang sama. Isinya sama dengan coin yang ditampilkan
 (ikut `--top`, `--bias`, dll), ditambah waktu scan dan interval. Kalau scan gagal, file lama tetap ada.
+
+## Cari coin yang berpotensi naik
+
+```sh
+python3 scan.py spot --top 500   # simpan semua coin yang discan, bukan cuma 15 teratas
+python3 potensi.py spot          # nilai export/trade/spot.json (tanpa argumen: spot dan futures)
+python3 potensi.py --detail      # tampilkan juga coin yang dicoret dan alasannya
+```
+
+Coin lolos kalau candle terakhir yang sudah close memenuhi dua syarat:
+
+- Breakout: close di atas high 55 candle sebelumnya.
+- Tren naik: close dan EMA 50 di atas EMA 200 (butuh riwayat lebih dari 200 candle).
+
+Kolom CATATAN (volume, RSI tinggi, funding) cuma info, tidak menentukan lolos atau tidak.
+Aturan ini dipilih untuk timeframe 1d. Candle 1d Binance close jam 07:00 WIB, jadi scan setelah itu.
+
+Hasilnya disimpan ke `export/potensi/spot.json` / `export/potensi/futures.json` (ditimpa tiap dijalankan),
+isinya entry, stop loss, dan take profit per coin. Harga dibulatkan ke tick size Binance.
+
+- Entry = harga saat scan.
+- Stop loss = entry - 2 x ATR (rata-rata range 14 candle). Ubah dengan `--sl-atr`.
+- Take profit = 2 x jarak stop loss. Ubah dengan `--rr`.
+- Di uji historis, posisi yang belum kena SL/TP ditutup setelah 60 candle.
+
+Uji historisnya positif tapi belum cukup kuat untuk disebut terbukti, dan futures belum diuji.
 
 ## Arti kolom
 

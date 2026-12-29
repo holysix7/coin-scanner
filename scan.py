@@ -21,7 +21,9 @@ FUTURES = "https://fapi.binance.com/fapi/v1"
 FUTURES_DATA = "https://fapi.binance.com/futures/data"
 
 INTERVALS = ["5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d"]
-EXPORT_DIR = os.path.dirname(os.path.abspath(__file__))
+EXPORT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "export")
+TRADE_DIR = os.path.join(EXPORT_DIR, "trade")  # hasil scan.py
+POTENSI_DIR = os.path.join(EXPORT_DIR, "potensi")  # hasil potensi.py
 MIN_CANDLES = 60  # di bawah ini indikator belum bisa dipercaya (coin baru listing)
 STABLES = set(
     "USDT USDC FDUSD TUSD USDP DAI BUSD USDE USD1 XUSD BFUSD RLUSD USDS PYUSD "
@@ -149,11 +151,20 @@ def analyze(candles, funding=None, oi_change=None):
         if abs(funding) >= 0.05:
             signals.append("long bayar mahal" if funding > 0 else "short bayar mahal")
 
+    # Dipakai potensi.py, tidak ikut skor. None = riwayat belum cukup untuk EMA 200.
+    trend_up = None
+    if len(closes) > 200:
+        slowest = ema(closes, 200)
+        trend_up = price > slowest and slow > slowest
+
     score = 100 * sum(w * v for w, v in parts) / sum(w for w, _ in parts)
     return {
         "score": round(score, 1),
         "bias": "naik" if bias > 0 else "turun" if bias < 0 else "netral",
         "price": price,
+        "atr": avg_range,
+        "breakout_55": price > max(highs[-56:-1]),
+        "trend_up": trend_up,
         "rvol": round(rvol, 2),
         "rsi": round(strength, 1),
         "signals": signals,
@@ -163,15 +174,16 @@ def analyze(candles, funding=None, oi_change=None):
 # ---------- ambil data ----------
 
 def tradable(market, quote):
+    """Coin yang bisa ditradingkan: {symbol: tick size (kelipatan harga terkecil)}."""
     base = SPOT if market == "spot" else FUTURES
-    out = set()
+    out = {}
     for s in get(f"{base}/exchangeInfo")["symbols"]:
         if s["status"] != "TRADING" or s["quoteAsset"] != quote or s["baseAsset"] in STABLES:
             continue
         # Futures juga berisi saham/komoditas dan kontrak berjangka waktu; ambil perpetual coin saja.
         if market == "futures" and (s["contractType"] != "PERPETUAL" or s.get("underlyingType") != "COIN"):
             continue
-        out.add(s["symbol"])
+        out[s["symbol"]] = next(f["tickSize"] for f in s["filters"] if f["filterType"] == "PRICE_FILTER")
     return out
 
 
@@ -207,7 +219,7 @@ def scan(args):
 
     def one(t):
         symbol = t["symbol"]
-        raw = get(f"{base}/klines", symbol=symbol, interval=args.interval, limit=200)
+        raw = get(f"{base}/klines", symbol=symbol, interval=args.interval, limit=499)  # cukup untuk EMA 200
         now = time.time() * 1000
         candles = [c for c in raw if c[6] < now]  # candle berjalan dibuang
         if len(candles) < MIN_CANDLES:
@@ -220,6 +232,7 @@ def scan(args):
             **analyze(candles, funding.get(symbol), oi),
         }
         row["price"] = float(t["lastPrice"])
+        row["tick_size"] = symbols[symbol]
         if args.market == "futures":
             row["funding_8h"] = funding.get(symbol)
             row["oi_change_24h"] = oi
@@ -250,21 +263,24 @@ def scan(args):
     return rows[:args.top], scanned
 
 
-def export(rows, scanned, args, folder=EXPORT_DIR):
-    """Simpan hasil ke spot.json / futures.json, menimpa hasil scan sebelumnya."""
-    path = os.path.join(folder, f"{args.market}.json")
-    data = {
-        "market": args.market,
-        "interval": args.interval,
-        "scanned_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "scanned": scanned,
-        "coins": rows,
-    }
+def save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     # Tulis ke file sementara dulu supaya file lama tidak rusak kalau prosesnya terputus.
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     os.replace(path + ".tmp", path)
     return path
+
+
+def export(rows, scanned, args, folder=TRADE_DIR):
+    """Simpan hasil ke export/trade/{spot,futures}.json, menimpa hasil scan sebelumnya."""
+    return save_json(os.path.join(folder, f"{args.market}.json"), {
+        "market": args.market,
+        "interval": args.interval,
+        "scanned_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "scanned": scanned,
+        "coins": rows,
+    })
 
 
 # ---------- tampilan ----------
@@ -317,7 +333,7 @@ def number(kind, low, high=math.inf):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Scan coin yang menarik dipantau di Binance.")
     p.add_argument("market", nargs="?", choices=["spot", "futures"], default="spot", help="default: spot")
-    p.add_argument("-i", "--interval", choices=INTERVALS, default="1h", help="timeframe candle (default: 1h)")
+    p.add_argument("-i", "--interval", choices=INTERVALS, default="1d", help="timeframe candle (default: 1d)")
     p.add_argument("-n", "--top", type=number(int, 1), default=15, help="jumlah coin ditampilkan (default: 15)")
     p.add_argument("-u", "--universe", type=number(int, 1, 500), default=100,
                    help="scan N coin dengan volume terbesar (default: 100)")
