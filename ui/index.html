@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Coin Scanner</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232a47b8'/%3E%3Cpath d='M8 4v16M16 4v16' stroke='white' stroke-width='1.5'/%3E%3Crect x='5.5' y='8' width='5' height='7' rx='1' fill='%23e4778a'/%3E%3Crect x='13.5' y='7' width='5' height='9' rx='1' fill='%2345b698'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Coin Scanner">
 <style>
 :root {
   color-scheme: light dark;
@@ -491,7 +494,7 @@ window.onpopstate = render;
 phone.onchange = render;
 state.spot.loading = state.futures.loading = true; render();
 call("GET", "/api").then(api => {
-  persistent = api.persistent;
+  persistent = api.persistent !== false;  // server versi lama tidak mengirim ini
   form.interval.append(...api.intervals.map(i => el("option", { value: i, textContent: i })));
   form.interval.value = api.defaults.interval; form.sl.value = api.defaults.sl_atr; form.rr.value = api.defaults.rr;
 }).catch(() => {}).then(() => { load("spot"); load("futures"); });

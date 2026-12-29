@@ -24,6 +24,13 @@ from config import ROOT, setting
 from scan import POTENSI_DIR, TRADE_DIR
 
 PAGE = os.path.join(ROOT, "ui", "index.html")
+# Ikon Home Screen. Tanpa password, karena HP mengambilnya tanpa login. Di Vercel dilayani langsung dari public/.
+PUBLIC = {
+    "/apple-touch-icon.png": "image/png",
+    "/icon-192.png": "image/png",
+    "/icon-512.png": "image/png",
+    "/manifest.webmanifest": "application/manifest+json",
+}
 MARKETS = ["spot", "futures"]
 PARAMS = {
     "trade": ["interval", "top", "universe", "min-volume", "min-score", "bias", "quote"],
@@ -134,8 +141,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= length <= MAX_BODY:
                 raise HttpError(413, "isi permintaan terlalu besar")
             content = self.rfile.read(length)
+            path = urlsplit(target).path
+            if self.command == "GET" and path in PUBLIC:
+                with open(os.path.join(ROOT, "public", path[1:]), "rb") as f:
+                    return self.send(200, PUBLIC[path], f.read())
             self.check_password()
-            if self.command == "GET" and urlsplit(target).path == "/":
+            if self.command == "GET" and path == "/":
                 with open(PAGE, "rb") as f:
                     return self.send(200, "text/html; charset=utf-8", f.read())
             # Situs lain yang dibuka di browser tidak boleh ikut memicu scan.

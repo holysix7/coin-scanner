@@ -79,6 +79,9 @@ class ServerTest(unittest.TestCase):
 
     def test_password(self):
         with mock.patch.object(server, "PASSWORD", "rahasia"):
+            for path, kind in server.PUBLIC.items():  # ikon tetap bisa diambil tanpa login
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.http.server_port}{path}", timeout=5) as res:
+                    self.assertEqual(res.headers["Content-Type"], kind)
             for auth, status in ((None, 401), ("Basic " + base64.b64encode(b"x:salah").decode(), 401),
                                  ("Basic @@@", 401), ("Basic " + base64.b64encode(b"x:rahasia").decode(), 200)):
                 request = urllib.request.Request(f"http://127.0.0.1:{self.http.server_port}/",
