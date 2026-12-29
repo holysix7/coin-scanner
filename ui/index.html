@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin Scanner</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: #e6ecf2; --sheet: #f8fafc; --ink: #16243d; --soft: #52617a; --line: #c5d0dd;
+  --up: #08705a; --up-fill: #45b698; --down: #b3283d; --down-fill: #e4778a; --act: #2a47b8; --on-act: #fff;
+  --warn: #fbe8b4; --on-warn: #4d3a05;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17233a; --sheet: #1f2e4a; --ink: #e9eff8; --soft: #a9b7cd; --line: #3a4b6b;
+    --up: #6fd6b9; --up-fill: #2f9c80; --down: #ff9dac; --down-fill: #c4506a; --act: #a9bcff; --on-act: #14203a;
+    --warn: #4a3d18; --on-warn: #fbe8b4;
+  }
+}
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.5 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.page { max-width: 1240px; margin: 0 auto; padding: 24px 28px 64px; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .65; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.brand { font-weight: 600; margin: 0; font-size: 1rem; }
+.market { display: flex; gap: 4px; padding: 4px; background: var(--line); border-radius: 10px; }
+.market a { padding: 5px 18px; border-radius: 7px; color: var(--ink); text-decoration: none; }
+.market a[aria-current] { background: var(--sheet); font-weight: 600; }
+.run { margin-left: auto; padding: 9px 20px; border: 0; border-radius: 10px; background: var(--act); color: var(--on-act); font-weight: 600; }
+
+.views { display: flex; gap: 28px; margin-top: 28px; border-bottom: 1px solid var(--line); }
+.views a { padding: 8px 0; color: var(--soft); text-decoration: none; font-size: 1.125rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.views a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--act); }
+
+.notice { margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--warn); color: var(--on-warn); }
+.notice.error { background: var(--down); color: var(--sheet); }
+.meta { color: var(--soft); margin: 16px 0 0; }
+h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; margin: 28px 0 0; text-wrap: balance; }
+.lead { margin: 6px 0 0; max-width: 68ch; color: var(--soft); }
+
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--act); width: fit-content; }
+.settings { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; padding: 14px 0 4px; }
+.field { display: grid; gap: 4px; font-size: .9rem; color: var(--soft); }
+.field input, .field select { height: 40px; padding: 0 10px; border: 1px solid var(--soft); border-radius: 8px; background: var(--sheet); color: var(--ink); font-size: 1rem; }
+.field input[type=number] { width: 9em; }
+.plain { height: 40px; padding: 0 16px; border: 1px solid var(--act); border-radius: 8px; background: none; color: var(--act); }
+
+/* Tangga harga: semua baris memakai skala persen yang sama dan titik entry yang sejajar. */
+.ladders { list-style: none; margin: 24px 0 0; padding: 0; }
+.ladder { display: grid; grid-template-columns: 150px minmax(0, 1fr) 210px; gap: 8px 36px; padding: 22px 0; border-top: 1px solid var(--line); }
+.ladder h2 { margin: 0; font-size: 1.25rem; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.ladder .change { font-size: .95rem; }
+.rail { position: relative; height: 22px; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.rail i { position: absolute; top: 3px; bottom: 3px; }
+.rail .risk { background: var(--down-fill); border-radius: 4px 0 0 4px; }
+.rail .gain { background: var(--up-fill); border-radius: 0 4px 4px 0; }
+.rail .entry { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); }
+.prices { position: relative; display: grid; margin: 8px 0 0; }
+.prices div:last-child { text-align: right; }
+.prices dt { font-size: .85rem; color: var(--soft); }
+.prices dd { margin: 0; font-weight: 600; }
+.prices span { display: block; font-weight: 400; font-size: .9rem; }
+.notes { margin: 0; padding: 0; list-style: none; font-size: .95rem; color: var(--soft); }
+
+.empty { margin-top: 28px; padding: 28px 0; border-top: 1px solid var(--line); max-width: 68ch; }
+.empty h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 6px; }
+.empty p { margin: 0 0 8px; }
+.up { color: var(--up); } .down { color: var(--down); }
+
+table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: .95rem; }
+th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { position: sticky; top: 0; background: var(--paper); font-weight: 500; white-space: nowrap; z-index: 1; }
+th button { border: 0; background: none; padding: 4px 0; font-weight: inherit; color: var(--soft); }
+th[aria-sort] button { color: var(--ink); font-weight: 600; }
+.text { text-align: left; }
+tbody th { font-weight: 600; }
+.skeleton { height: 44px; margin-top: 12px; border-radius: 6px; background: var(--line); opacity: .6; }
+
+@media (max-width: 1100px) { .wide { display: none; } .ladder { grid-template-columns: 130px minmax(0, 1fr); } .notes { grid-column: 2; } }
+@media (max-width: 700px) {
+  .page { padding: 16px 16px 48px; } .mid { display: none; }
+  .run { margin-left: 0; width: 100%; } .ladder { grid-template-columns: minmax(0, 1fr); } .notes { grid-column: 1; }
+  h1 { font-size: 1.4rem; } th, td { padding: 9px 5px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <p class="brand">Coin Scanner</p>
+    <nav class="market" aria-label="Market" id="markets"></nav>
+    <button class="run" id="run"></button>
+  </header>
+  <nav class="views" aria-label="Tampilan" id="views"></nav>
+  <p class="notice error" id="error" role="alert" hidden></p>
+  <p class="notice" id="stale" hidden></p>
+  <p class="meta" id="meta" role="status"></p>
+  <details>
+    <summary>Atur scan, stop loss, dan take profit</summary>
+    <form class="settings" id="settings">
+      <label class="field">Timeframe candle <select name="interval"></select></label>
+      <label class="field">Jarak stop loss (ATR) <input name="sl" type="number" min="0.1" step="0.1" required></label>
+      <label class="field">Take profit (x stop loss) <input name="rr" type="number" min="0.1" step="0.1" required></label>
+      <button class="plain" id="recalc">Hitung ulang SL dan TP</button>
+    </form>
+    <p class="lead">Timeframe baru dipakai saat scan berikutnya. Aturan potensi dipilih untuk 1d.</p>
+  </details>
+  <main id="main"></main>
+</div>
+<script>
+const MARKETS = { spot: "Spot", futures: "Futures" };
+const VIEWS = { potensi: "Potensi", trade: "Trade" };
+const MINUTES = { m: 1, h: 60, d: 1440 };
+const $ = id => document.getElementById(id);
+const state = { spot: {}, futures: {} };
+const form = $("settings");
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key in node && key !== "style") node[key] = value; else node.setAttribute(key, value);
+  }
+  node.append(...children.filter(c => c != null));
+  return node;
+}
+
+// ---------- URL: market, tampilan, filter, dan urutan bisa di-bookmark ----------
+function route() {
+  const q = new URLSearchParams(location.search);
+  return {
+    market: q.get("market") in MARKETS ? q.get("market") : "spot",
+    view: q.get("view") in VIEWS ? q.get("view") : "potensi",
+    cari: q.get("cari") || "", arah: q.get("arah") || "", urut: q.get("urut") || "-score",
+  };
+}
+function link(changes) {
+  const q = new URLSearchParams(Object.entries({ ...route(), ...changes }).filter(([k, v]) => v && !(k === "urut" && v === "-score")));
+  return "?" + q;
+}
+function go(changes, replace) {
+  history[replace ? "replaceState" : "pushState"](null, "", link(changes));
+}
+
+// ---------- format ----------
+const price = v => v.toLocaleString("en-US", { maximumFractionDigits: 10 });
+const signed = (v, digits = 1) => v == null ? "-" : (v > 0 ? "+" : "") + v.toFixed(digits) + "%";
+const compact = v => v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const tone = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const plainName = s => s.replace(/USDT$/, "");
+function ago(iso) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  if (minutes < 1) return "baru saja";
+  if (minutes < 60) return `${minutes} menit lalu`;
+  return minutes < 2880 ? `${Math.floor(minutes / 60)} jam lalu` : `${Math.floor(minutes / 1440)} hari lalu`;
+}
+// Browser lama tidak menerima +0700 tanpa titik dua.
+const isoTime = s => s.replace(/([+-]\d\d)(\d\d)$/, "$1:$2");
+function requirement(c) {
+  if (c.trend_up == null) return "Riwayat kurang";
+  if (!c.trend_up) return "Tren besar tidak naik";
+  return c.breakout_55 ? "Lolos" : "Belum breakout";
+}
+
+// ---------- data ----------
+async function call(method, path) {
+  let res;
+  try { res = await fetch(path, { method }); }
+  catch { throw new Error("Server tidak bisa dihubungi. Pastikan python3 script/server.py masih jalan."); }
+  const body = await res.json();
+  if (res.status === 404 && method === "GET") return null;
+  if (!res.ok) throw new Error(body.error);
+  return body;
+}
+async function load(market) {
+  const s = state[market];
+  s.loading = true; s.error = null; render();
+  try { [s.trade, s.potensi] = await Promise.all([call("GET", `/trade/${market}`), call("GET", `/potensi/${market}`)]); }
+  catch (e) { s.error = e.message; }
+  s.loading = false; render();
+}
+const planQuery = () => new URLSearchParams({ "sl-atr": form.sl.value, rr: form.rr.value });
+async function work(market, job) {
+  const s = state[market];
+  s.busy = Date.now(); s.error = null; render();
+  try { await job(s); } catch (e) { s.error = e.message; }
+  s.busy = null; render();
+}
+$("run").onclick = () => {
+  if (!form.reportValidity()) { form.closest("details").open = true; form.reportValidity(); return; }
+  const { market } = route(), plan = planQuery();
+  const scan = new URLSearchParams({ top: 500, interval: form.interval.value });
+  work(market, async s => {
+    s.trade = await call("POST", `/trade/${market}?${scan}`);
+    s.potensi = await call("POST", `/potensi/${market}?${plan}`);
+  });
+};
+form.onsubmit = e => {
+  e.preventDefault();
+  const { market } = route(), plan = planQuery();
+  work(market, async s => { s.potensi = await call("POST", `/potensi/${market}?${plan}`); });
+};
+
+// ---------- tampilan ----------
+function render() {
+  const r = route(), s = state[r.market];
+  document.title = `${VIEWS[r.view]} ${MARKETS[r.market]} | Coin Scanner`;
+  for (const [id, items, key] of [["markets", MARKETS, "market"], ["views", VIEWS, "view"]]) {
+    if (!$(id).children.length) for (const value of Object.keys(items)) $(id).append(el("a", { textContent: items[value] }));
+    Object.keys(items).forEach((value, i) => {
+      const a = $(id).children[i];
+      a.href = link({ [key]: value });
+      a.onclick = e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault(); go({ [key]: value }); render();
+      };
+      value === r[key] ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    });
+  }
+  $("run").disabled = $("recalc").disabled = !!s.busy;
+  $("recalc").disabled ||= !s.trade;
+  $("run").textContent = `Scan ${r.market} sekarang`;
+  tick();
+  $("error").hidden = !s.error;
+  $("error").textContent = s.error || "";
+
+  const data = r.view === "trade" ? s.trade : s.potensi;
+  $("meta").textContent = data
+    ? `Discan ${ago(isoTime(data.scanned_at))}, candle ${data.interval}` + (r.view === "potensi" ? `, SL ${data.sl_atr} ATR, TP ${data.risk_reward}x jarak SL` : "")
+    : "";
+  const warning = data && staleness(data, r, s);
+  $("stale").hidden = !warning;
+  $("stale").textContent = warning || "";
+
+  if (s.loading) $("main").replaceChildren(...Array.from({ length: 6 }, () => el("div", { className: "skeleton" })));
+  else if (!data) $("main").replaceChildren(message(s.error ? "Data belum bisa ditampilkan" : `Belum ada hasil ${r.market}`,
+    s.error ? "Lihat pesan di atas, lalu muat ulang halaman." : `Klik "Scan ${r.market} sekarang". Prosesnya sekitar 20 detik.`));
+  else r.view === "trade" ? renderTrade(data, r) : renderPotensi(data, r, s);
+}
+function tick() {
+  const s = state[route().market];
+  if (s.busy) $("run").textContent = `Sedang diproses, ${Math.round((Date.now() - s.busy) / 1000)} detik`;
+}
+setInterval(tick, 1000);
+
+function staleness(data, r, s) {
+  const size = parseInt(data.interval) * MINUTES[data.interval.slice(-1)] * 60000;
+  if (Math.floor(Date.now() / size) !== Math.floor(new Date(isoTime(data.scanned_at)) / size))
+    return `Sudah ada candle ${data.interval} baru sejak scan ini. Scan ulang supaya harga dan hasilnya terbaru.`;
+  if (r.view === "potensi" && s.trade && s.trade.scanned_at !== data.scanned_at)
+    return "Potensi ini dari scan sebelumnya. Klik \"Hitung ulang SL dan TP\" di pengaturan untuk memakai scan terakhir.";
+  if (r.view === "potensi" && data.interval !== "1d")
+    return `Aturan potensi dipilih untuk candle 1d, bukan ${data.interval}.`;
+  return null;
+}
+function message(title, ...lines) {
+  return el("section", { className: "empty" }, el("h2", { textContent: title }), ...lines.map(l => typeof l === "string" ? el("p", { textContent: l }) : l));
+}
+
+function renderPotensi(data, r, s) {
+  const coins = data.coins, main = $("main");
+  const same = s.trade && s.trade.scanned_at === data.scanned_at;
+  const title = coins.length ? `${coins.length} coin ${r.market} breakout di tren naik` : `Tidak ada coin ${r.market} yang lolos`;
+  const caution = "Harga tembus high 55 candle dan tren besarnya naik. Di uji historis spot hasilnya positif tapi belum terbukti"
+    + (r.market === "futures" ? ", dan futures belum diuji." : ".") + " Ini bukan jaminan harga naik.";
+  if (!coins.length) {
+    const count = {};
+    if (same) for (const c of s.trade.coins) count[requirement(c)] = (count[requirement(c)] || 0) + 1;
+    const why = Object.entries(count).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", ");
+    main.replaceChildren(message(title, why ? `Dari ${s.trade.coins.length} coin: ${why}.` : null,
+      "Hasil kosong itu wajar saat pasar tidak sedang naik. Coba lagi setelah candle berikutnya close.",
+      el("p", {}, viewLink("Lihat semua coin yang discan", { view: "trade" }))));
+    return;
+  }
+  // Satu skala untuk semua coin supaya jarak SL dan TP bisa dibandingkan langsung.
+  const risk = Math.max(...coins.map(c => -c.stop_loss_pct)), gain = Math.max(...coins.map(c => c.take_profit_pct));
+  const total = risk + gain, axis = risk / total * 100;
+  const list = el("ul", { className: "ladders" });
+  for (const c of coins) {
+    const down = -c.stop_loss_pct / total * 100, up = c.take_profit_pct / total * 100;
+    const cell = (label, value, extra, cls) => el("div", {}, el("dt", { textContent: label }),
+      el("dd", {}, price(value), el("span", { className: cls || "", textContent: extra })));
+    list.append(el("li", { className: "ladder" },
+      el("div", {}, el("h2", { textContent: plainName(c.symbol) }),
+        el("div", { className: "change " + tone(c.change_24h), textContent: `${signed(c.change_24h)} 24 jam` })),
+      el("div", {},
+        el("div", { className: "rail", "aria-hidden": "true" },
+          el("i", { className: "risk", style: `left:${axis - down}%;width:${down}%` }),
+          el("i", { className: "gain", style: `left:${axis}%;width:${up}%` }),
+          el("i", { className: "entry", style: `left:${axis}%` })),
+        el("dl", { className: "prices", style: `grid-template-columns:minmax(max-content,${axis}%) 1fr 1fr` },
+          cell("Stop loss", c.stop_loss, signed(c.stop_loss_pct), "down"),
+          cell("Entry", c.entry, "harga saat scan"),
+          cell("Take profit", c.take_profit, signed(c.take_profit_pct), "up"))),
+      el("ul", { className: "notes" }, ...c.notes.map(n => el("li", { textContent: n })))));
+  }
+  main.replaceChildren(el("h1", { textContent: title }), el("p", { className: "lead", textContent: caution }), list);
+}
+function viewLink(text, changes) {
+  const a = el("a", { href: link(changes), textContent: text, style: "color:var(--act)" });
+  a.onclick = e => { e.preventDefault(); go(changes); render(); };
+  return a;
+}
+
+const COLUMNS = [
+  { key: "symbol", label: "Coin", cls: "text", show: c => plainName(c.symbol) },
+  { key: "score", label: "Skor", show: c => c.score.toFixed(0) },
+  { key: "bias", label: "Arah", cls: "text mid", show: c => c.bias },
+  { key: "price", label: "Harga", show: c => price(c.price) },
+  { key: "change_24h", label: "24 jam", show: c => signed(c.change_24h), color: true },
+  { key: "volume_24h", label: "Volume", cls: "mid", show: c => compact(c.volume_24h) },
+  { key: "rvol", label: "RVOL", cls: "mid", show: c => c.rvol.toFixed(1) + "x" },
+  { key: "rsi", label: "RSI", cls: "mid", show: c => c.rsi.toFixed(0) },
+  { key: "funding_8h", label: "Funding 8 jam", cls: "wide", futures: true, show: c => signed(c.funding_8h, 3) },
+  { key: "oi_change_24h", label: "OI 24 jam", cls: "wide", futures: true, show: c => signed(c.oi_change_24h), color: true },
+  { key: "syarat", label: "Syarat potensi", cls: "text mid", show: requirement },
+  { key: "signals", label: "Sinyal", cls: "text wide", show: c => c.signals.join(", ") || "-" },
+];
+function renderTrade(data, r) {
+  const main = $("main");
+  const columns = COLUMNS.filter(c => !c.futures || r.market === "futures");
+  const search = el("input", { type: "search", value: r.cari, autocomplete: "off" });
+  const bias = el("select", {}, ...[["", "Semua arah"], ["naik", "Naik"], ["turun", "Turun"], ["netral", "Netral"]]
+    .map(([value, text]) => el("option", { value, textContent: text })));
+  bias.value = r.arah;
+  const count = el("p", { className: "meta", role: "status" });
+  const holder = el("div");
+  const update = () => {
+    const now = route(), key = now.urut.replace(/^-/, ""), dir = now.urut.startsWith("-") ? -1 : 1;
+    const value = c => key === "syarat" ? requirement(c) : key === "signals" ? c.signals.length : c[key];
+    const rows = data.coins.filter(c => c.symbol.includes(now.cari.trim().toUpperCase()) && (!now.arah || c.bias === now.arah))
+      .sort((a, b) => {
+        const x = value(a), y = value(b);
+        if (x == null || y == null) return (x == null) - (y == null);
+        return dir * (typeof x === "string" ? x.localeCompare(y) : x - y);
+      });
+    count.textContent = `${rows.length} dari ${data.coins.length} coin`;
+    if (!rows.length) {
+      const reset = el("button", { className: "plain", textContent: "Hapus filter" });
+      reset.onclick = () => { go({ cari: "", arah: "" }, true); render(); document.querySelector("input[type=search]").focus(); };
+      holder.replaceChildren(data.coins.length ? message("Tidak ada coin yang cocok", "Ubah kata pencarian atau pilihan arah.", reset)
+        : message("Scan ini tidak menemukan coin", "Turunkan SCAN_MIN_VOLUME di .env, restart server, lalu scan ulang."));
+      return;
+    }
+    const head = el("tr", {}, ...columns.map(c => {
+      const active = c.key === key;
+      const button = el("button", { textContent: c.label + (active ? (dir < 0 ? " ↓" : " ↑") : "") });
+      button.dataset.key = c.key;
+      button.onclick = () => {
+        go({ urut: active ? (dir < 0 ? c.key : "-" + c.key) : (["symbol", "bias", "syarat"].includes(c.key) ? "" : "-") + c.key }, true);
+        update(); holder.querySelector(`[data-key=${c.key}]`).focus();
+      };
+      const th = el("th", { className: c.cls || "", scope: "col" }, button);
+      if (active) th.setAttribute("aria-sort", dir < 0 ? "descending" : "ascending");
+      return th;
+    }));
+    const body = rows.map(coin => el("tr", {}, ...columns.map((c, i) => el(i ? "td" : "th", {
+      className: [c.cls, c.color && tone(coin[c.key])].filter(Boolean).join(" "), textContent: c.show(coin), ...(i ? {} : { scope: "row" }),
+    }))));
+    holder.replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
+  };
+  search.oninput = () => { go({ cari: search.value }, true); update(); };
+  bias.onchange = () => { go({ arah: bias.value }, true); update(); };
+  main.replaceChildren(
+    el("div", { className: "settings", style: "margin-top:12px" },
+      el("label", { className: "field" }, "Cari coin", search), el("label", { className: "field" }, "Arah", bias)),
+    count, holder,
+    el("p", { className: "lead", style: "margin-top:20px", textContent: "Skor 0-100 menunjukkan seberapa tidak biasa pergerakannya, bukan sinyal beli atau jual." }));
+  update();
+}
+
+window.onpopstate = render;
+call("GET", "/api").then(api => {
+  form.interval.append(...api.intervals.map(i => el("option", { value: i, textContent: i })));
+  form.interval.value = api.defaults.interval; form.sl.value = api.defaults.sl_atr; form.rr.value = api.defaults.rr;
+}).catch(() => {});
+load("spot"); load("futures");
+</script>
+</body>
+</html>

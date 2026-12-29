@@ -3,3 +3,4 @@ export/potensi/futures.json
 export/potensi/spot.json
 export/trade/futures.json
 export/trade/spot.json
+.env

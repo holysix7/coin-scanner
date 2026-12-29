@@ -2,8 +2,8 @@
 """Coin scanner: cari coin yang lagi menarik dipantau di Binance spot / futures.
 
 Contoh:
-  python3 scan.py spot
-  python3 scan.py futures --interval 4h --top 10
+  python3 script/scan.py spot
+  python3 script/scan.py futures --interval 4h --top 10
 """
 import argparse
 import json
@@ -16,12 +16,14 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-SPOT = "https://api.binance.com/api/v3"
-FUTURES = "https://fapi.binance.com/fapi/v1"
-FUTURES_DATA = "https://fapi.binance.com/futures/data"
+from config import ROOT, setting
+
+SPOT = setting("BINANCE_SPOT_URL", "https://api.binance.com/api/v3")
+FUTURES = setting("BINANCE_FUTURES_URL", "https://fapi.binance.com/fapi/v1")
+FUTURES_DATA = setting("BINANCE_FUTURES_DATA_URL", "https://fapi.binance.com/futures/data")
 
 INTERVALS = ["5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d"]
-EXPORT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "export")
+EXPORT_DIR = os.path.join(ROOT, setting("EXPORT_DIR", "export"))
 TRADE_DIR = os.path.join(EXPORT_DIR, "trade")  # hasil scan.py
 POTENSI_DIR = os.path.join(EXPORT_DIR, "potensi")  # hasil potensi.py
 MIN_CANDLES = 60  # di bawah ini indikator belum bisa dipercaya (coin baru listing)
@@ -330,25 +332,30 @@ def number(kind, low, high=math.inf):
     return parse
 
 
-def parse_args(argv=None):
+def build_parser():
     p = argparse.ArgumentParser(description="Scan coin yang menarik dipantau di Binance.")
     p.add_argument("market", nargs="?", choices=["spot", "futures"], default="spot", help="default: spot")
-    p.add_argument("-i", "--interval", choices=INTERVALS, default="1d", help="timeframe candle (default: 1d)")
-    p.add_argument("-n", "--top", type=number(int, 1), default=15, help="jumlah coin ditampilkan (default: 15)")
-    p.add_argument("-u", "--universe", type=number(int, 1, 500), default=100,
-                   help="scan N coin dengan volume terbesar (default: 100)")
-    p.add_argument("--min-volume", type=number(float, 0), default=1e6,
-                   help="volume 24 jam minimum dalam quote asset (default: 1000000)")
+    p.add_argument("-i", "--interval", choices=INTERVALS, default=setting("SCAN_INTERVAL", "1d"),
+                   help="timeframe candle (default: %(default)s)")
+    p.add_argument("-n", "--top", type=number(int, 1), default=setting("SCAN_TOP", "15"),
+                   help="jumlah coin ditampilkan (default: %(default)s)")
+    p.add_argument("-u", "--universe", type=number(int, 1, 500), default=setting("SCAN_UNIVERSE", "100"),
+                   help="scan N coin dengan volume terbesar (default: %(default)s)")
+    p.add_argument("--min-volume", type=number(float, 0), default=setting("SCAN_MIN_VOLUME", "1000000"),
+                   help="volume 24 jam minimum dalam quote asset (default: %(default)s)")
     p.add_argument("--min-score", type=number(float, 0, 100), default=0, help="skor minimum 0-100")
     p.add_argument("--bias", choices=["naik", "turun", "netral"], help="tampilkan satu arah saja")
-    p.add_argument("--quote", type=str.upper, default="USDT", help="pasangan quote (default: USDT)")
+    p.add_argument("--quote", type=str.upper, default=setting("SCAN_QUOTE", "USDT"),
+                   help="pasangan quote (default: %(default)s)")
     p.add_argument("--watch", type=number(float, 1), metavar="MENIT", help="scan ulang tiap N menit")
     p.add_argument("--json", action="store_true", help="tampilkan JSON di terminal, bukan tabel")
-    return p.parse_args(argv)
+    if p.get_default("interval") not in INTERVALS:  # argparse tidak mengecek choices untuk default
+        p.error(f"SCAN_INTERVAL di .env harus salah satu dari: {', '.join(INTERVALS)}")
+    return p
 
 
 def main():
-    args = parse_args()
+    args = build_parser().parse_args()
     while True:
         try:
             rows, scanned = scan(args)

@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from scan import analyze, ema, export, fmt_price, parse_args, rsi
+from scan import analyze, build_parser, ema, export, fmt_price, rsi
 
 
 def candle(open_, close, volume=100, wick=0.5):
@@ -59,9 +59,9 @@ class ScanTest(unittest.TestCase):
 
     def test_export_overwrites_per_market(self):
         with tempfile.TemporaryDirectory() as d:
-            export([{"symbol": "OLD"}], 1, parse_args(["spot"]), d)
-            export([{"symbol": "NEW"}], 1, parse_args(["spot"]), d)
-            export([{"symbol": "FUT"}], 1, parse_args(["futures"]), d)
+            export([{"symbol": "OLD"}], 1, build_parser().parse_args(["spot"]), d)
+            export([{"symbol": "NEW"}], 1, build_parser().parse_args(["spot"]), d)
+            export([{"symbol": "FUT"}], 1, build_parser().parse_args(["futures"]), d)
             self.assertEqual(sorted(os.listdir(d)), ["futures.json", "spot.json"])
             with open(os.path.join(d, "spot.json")) as f:
                 self.assertEqual(json.load(f)["coins"], [{"symbol": "NEW"}])
